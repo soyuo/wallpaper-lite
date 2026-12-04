@@ -41,7 +41,7 @@ validated by decoded content: WIC accepts PNG, JPEG, and BMP containers, while
 Media Foundation accepts MP4 containers that expose an H.264 video stream. Animated
 GIF files (recognized by their `GIF87a`/`GIF89a` signature) are decoded through WIC as a
 timed frame source, cataloged as video, and played with the existing loop mode; the GIF's
-own loop count is not used. Frames shorter than 10 ms are played at 100 ms.
+own loop count is not used. Frame delays of 0 or 1 centisecond (10 ms or less) are played at 100 ms, as browsers do.
 Extensions are not used to classify media. Folder selections are scanned
 recursively without following child symlinks, with a depth limit of 32 and a
 maximum of 4,096 candidates per request.
