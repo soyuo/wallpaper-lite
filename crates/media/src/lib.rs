@@ -421,7 +421,22 @@ pub struct VideoSource {
     metadata: VideoMetadata,
     decoder_mode: VideoDecoderMode,
     #[cfg(target_os = "windows")]
-    _platform: video::VideoSourceHandle,
+    backend: SourceBackend,
+}
+
+/// The platform decoder that produces this source's frames.
+#[cfg(target_os = "windows")]
+enum SourceBackend {
+    MediaFoundation(video::VideoSourceHandle),
+}
+
+#[cfg(target_os = "windows")]
+impl SourceBackend {
+    fn audio_engine(&self) -> Option<&audio_engine::AudioEngine> {
+        match self {
+            Self::MediaFoundation(handle) => handle.audio_engine.as_ref(),
+        }
+    }
 }
 
 impl VideoSource {
@@ -433,7 +448,7 @@ impl VideoSource {
             Ok(Self {
                 metadata,
                 decoder_mode,
-                _platform: platform,
+                backend: SourceBackend::MediaFoundation(platform),
             })
         }
         #[cfg(not(target_os = "windows"))]
@@ -454,9 +469,8 @@ impl VideoSource {
     pub fn has_audio(&self) -> bool {
         #[cfg(target_os = "windows")]
         {
-            self._platform
-                .audio_engine
-                .as_ref()
+            self.backend
+                .audio_engine()
                 .is_some_and(|engine| engine.has_audio())
         }
         #[cfg(not(target_os = "windows"))]
@@ -468,7 +482,7 @@ impl VideoSource {
     pub fn audio_time_100ns(&self) -> Option<i64> {
         #[cfg(target_os = "windows")]
         {
-            self._platform.audio_engine.as_ref()?.time_100ns()
+            self.backend.audio_engine()?.time_100ns()
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -480,9 +494,8 @@ impl VideoSource {
     pub fn audio_volume(&self) -> Option<f64> {
         #[cfg(target_os = "windows")]
         {
-            self._platform
-                .audio_engine
-                .as_ref()
+            self.backend
+                .audio_engine()
                 .filter(|engine| engine.has_audio())
                 .map(|engine| engine.volume())
         }
@@ -496,9 +509,8 @@ impl VideoSource {
     pub fn audio_is_muted(&self) -> Option<bool> {
         #[cfg(target_os = "windows")]
         {
-            self._platform
-                .audio_engine
-                .as_ref()
+            self.backend
+                .audio_engine()
                 .filter(|engine| engine.has_audio())
                 .map(|engine| engine.is_muted())
         }
@@ -517,7 +529,7 @@ impl VideoSource {
     ) -> Result<(), MediaError> {
         #[cfg(target_os = "windows")]
         {
-            let Some(engine) = self._platform.audio_engine.as_ref() else {
+            let Some(engine) = self.backend.audio_engine() else {
                 return Ok(());
             };
             engine.configure(volume_percent, muted || speed_percent != 100)?;
@@ -538,7 +550,9 @@ impl VideoSource {
     pub fn read_next(&mut self) -> Result<VideoReadEvent, MediaError> {
         #[cfg(target_os = "windows")]
         {
-            video::read_next(&mut self._platform)
+            match &mut self.backend {
+                SourceBackend::MediaFoundation(handle) => video::read_next(handle),
+            }
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -553,7 +567,9 @@ impl VideoSource {
         }
         #[cfg(target_os = "windows")]
         {
-            video::seek(&mut self._platform, position_100ns)
+            match &mut self.backend {
+                SourceBackend::MediaFoundation(handle) => video::seek(handle, position_100ns),
+            }
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -572,7 +588,7 @@ impl VideoSource {
         Ok(Self {
             metadata,
             decoder_mode,
-            _platform: platform,
+            backend: SourceBackend::MediaFoundation(platform),
         })
     }
 }
