@@ -294,7 +294,7 @@ fn d3d11_device_enables_dxva_preference_without_forcing_hardware_only_decode() {
     assert_eq!(fs::read(path).unwrap(), original_bytes);
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 #[test]
 fn video_source_reports_unsupported_platform() {
     assert!(matches!(
