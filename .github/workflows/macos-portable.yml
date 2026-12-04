@@ -18,6 +18,7 @@ jobs:
   portable-crates:
     name: Test portable crates on macOS
     runs-on: macos-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
