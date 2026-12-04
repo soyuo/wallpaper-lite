@@ -21,4 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+<<<<<<< HEAD
       - run: cargo test -p wallpaper-core -p wallpaper-media
+=======
+      - run: cargo test -p wallpaper-core -p wallpaper-renderer
+>>>>>>> ce0c166 (chore(ci): Test the renderer crate on macOS)
