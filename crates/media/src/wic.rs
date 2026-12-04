@@ -19,12 +19,12 @@ use windows::{
 
 use crate::{DecodedImage, MediaError, checked_pixel_layout};
 
-struct ComApartment {
+pub(super) struct ComApartment {
     initialized_here: bool,
 }
 
 impl ComApartment {
-    fn initialize() -> Result<Self, MediaError> {
+    pub(super) fn initialize() -> Result<Self, MediaError> {
         let result = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         if result == RPC_E_CHANGED_MODE {
             // COM is already initialized on this thread with another apartment model.
