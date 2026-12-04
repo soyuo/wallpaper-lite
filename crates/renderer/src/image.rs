@@ -1955,7 +1955,7 @@ mod tests {
                 .filter_map(|(pixel, (gpu, cpu))| {
                     let x = pixel % 1280;
                     let y = pixel / 1280;
-                    if x < 2 || x >= 1278 || y < 2 || y >= 718 {
+                    if !(2..1278).contains(&x) || !(2..718).contains(&y) {
                         return None;
                     }
                     Some(

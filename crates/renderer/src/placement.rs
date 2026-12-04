@@ -648,18 +648,18 @@ mod tests {
         let cover = calculate(source, output, M::Cover);
         close(cover.destination().left(), 0.0);
         close(cover.destination().right(), 1.0);
-        close(cover.source_uv().left(), 0.341796875);
-        close(cover.source_uv().right(), 0.658203125);
+        close(cover.source_uv().left(), 0.341_796_88);
+        close(cover.source_uv().right(), 0.658_203_1);
 
         let fit = calculate(source, output, M::Fit);
         close(fit.destination().left(), 0.0);
         close(fit.destination().right(), 1.0);
-        close(fit.destination().top(), 0.341796875);
-        close(fit.destination().bottom(), 0.658203125);
+        close(fit.destination().top(), 0.341_796_88);
+        close(fit.destination().bottom(), 0.658_203_1);
 
         let center = calculate(source, output, M::Center);
         close(center.destination().left(), -1.2777778);
-        close(center.destination().right(), 2.2777778);
+        close(center.destination().right(), 2.277_778);
         close(center.destination().top(), -0.0625);
         close(center.destination().bottom(), 1.0625);
 
@@ -668,12 +668,12 @@ mod tests {
         let tall_cover = calculate(tall_source, landscape_output, M::Cover);
         close(tall_cover.source_uv().left(), 0.0);
         close(tall_cover.source_uv().right(), 1.0);
-        close(tall_cover.source_uv().top(), 0.341796875);
-        close(tall_cover.source_uv().bottom(), 0.658203125);
+        close(tall_cover.source_uv().top(), 0.341_796_88);
+        close(tall_cover.source_uv().bottom(), 0.658_203_1);
 
         let tall_fit = calculate(tall_source, landscape_output, M::Fit);
-        close(tall_fit.destination().left(), 0.341796875);
-        close(tall_fit.destination().right(), 0.658203125);
+        close(tall_fit.destination().left(), 0.341_796_88);
+        close(tall_fit.destination().right(), 0.658_203_1);
         close(tall_fit.destination().top(), 0.0);
         close(tall_fit.destination().bottom(), 1.0);
     }

@@ -233,7 +233,7 @@ fn main() -> process::ExitCode {
         .primary_display_id
         .as_deref()
         .unwrap_or("primary");
-    performance_metrics.register_target(&primary_display_id, PerformanceMediaKind::Unknown);
+    performance_metrics.register_target(primary_display_id, PerformanceMediaKind::Unknown);
     let has_secondary_assignment = display_assignments
         .profiles
         .iter()
