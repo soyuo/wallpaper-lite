@@ -15,7 +15,7 @@ use objc2_core_video::{
     CVPixelBufferGetWidth, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
     CVPixelBufferUnlockBaseAddress, kCVPixelFormatType_32BGRA,
 };
-use objc2_foundation::{NSDictionary, NSNumber, NSString, NSURL};
+use objc2_foundation::{MainThreadMarker, NSDictionary, NSNumber, NSString, NSURL};
 
 use crate::{
     DecodedVideoFrame, MediaError, VideoDecoderMode, VideoMetadata, VideoPixelFormat,
@@ -26,6 +26,13 @@ const TICKS_PER_SECOND: i128 = 10_000_000;
 /// Upper bound on a track's nominal frame rate that is accepted as plausible metadata.
 const MAX_FRAME_RATE: f32 = 1000.0;
 
+/// An `AVPlayer` owned by exactly one source.
+struct AudioPlayer(Retained<AVPlayer>);
+
+// SAFETY: the player is only used through `&self`/`&mut self` of the owning source, and
+// AVPlayer playback control may be called from any thread.
+unsafe impl Send for AudioPlayer {}
+
 pub(super) struct AvSource {
     asset: Retained<AVURLAsset>,
     track: Retained<AVAssetTrack>,
@@ -33,7 +40,7 @@ pub(super) struct AvSource {
     asset_reader: Retained<AVAssetReader>,
     default_frame_duration_100ns: i64,
     duration_100ns: i64,
-    audio: Option<Retained<AVPlayer>>,
+    audio: Option<AudioPlayer>,
 }
 
 fn to_100ns(time: CMTime) -> Option<i64> {
@@ -100,8 +107,11 @@ impl AvSource {
         let has_audio = unsafe { AVMediaTypeAudio }
             .is_some_and(|audio_type| unsafe { asset.tracksWithMediaType(audio_type) }.count() > 0);
         let audio = has_audio.then(|| {
-            // SAFETY: `url` is a valid file URL; the player starts paused.
-            unsafe { AVPlayer::playerWithURL(&url) }
+            // SAFETY: `url` is a valid file URL; the player starts paused. The binding demands a
+            // main-thread marker, but AVPlayer playback control is documented as thread-safe and
+            // this source is driven from the playback worker thread, not the main thread.
+            let marker = unsafe { MainThreadMarker::new_unchecked() };
+            AudioPlayer(unsafe { AVPlayer::playerWithURL(&url, marker) })
         });
         Ok((
             Self {
@@ -149,7 +159,7 @@ impl AvSource {
         self.reader = reader;
         if let Some(player) = &self.audio {
             // SAFETY: `player` is a valid AVPlayer; the time is a valid CMTime.
-            unsafe { player.seekToTime(from_100ns(position_100ns)) };
+            unsafe { player.0.seekToTime(from_100ns(position_100ns)) };
         }
         Ok(())
     }
@@ -160,23 +170,24 @@ impl AvSource {
 
     pub(super) fn audio_time_100ns(&self) -> Option<i64> {
         // SAFETY: `player` is a valid AVPlayer.
-        to_100ns(unsafe { self.audio.as_ref()?.currentTime() })
+        to_100ns(unsafe { self.audio.as_ref()?.0.currentTime() })
     }
 
     pub(super) fn audio_volume(&self) -> Option<f64> {
         // SAFETY: `player` is a valid AVPlayer.
-        Some(f64::from(unsafe { self.audio.as_ref()?.volume() }))
+        Some(f64::from(unsafe { self.audio.as_ref()?.0.volume() }))
     }
 
     pub(super) fn audio_is_muted(&self) -> Option<bool> {
         // SAFETY: `player` is a valid AVPlayer.
-        Some(unsafe { self.audio.as_ref()?.isMuted() })
+        Some(unsafe { self.audio.as_ref()?.0.isMuted() })
     }
 
     /// Mirrors the Windows engine: audio is muted and paused unless playing at 100% speed.
     pub(super) fn configure_audio(&self, volume_percent: u8, muted: bool, speed_percent: u16, playing: bool) {
         let Some(player) = &self.audio else { return };
         // SAFETY: `player` is a valid AVPlayer.
+        let player = &player.0;
         unsafe {
             player.setVolume(f32::from(volume_percent.min(100)) / 100.0);
             player.setMuted(muted || speed_percent != 100);
