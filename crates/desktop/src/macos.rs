@@ -3,11 +3,16 @@
 //! AppKit objects may only be used on the main thread, so creation needs a `MainThreadMarker`
 //! and the window is not `Send`.
 
+use std::ffi::c_void;
+
 use objc2::{MainThreadOnly, rc::Retained};
 use objc2_app_kit::{
-    NSBackingStoreType, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSBackingStoreType, NSImage, NSImageScaling, NSImageView, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
 };
-use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
+use objc2_core_graphics::{
+    CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
+    CGImageByteOrderInfo, CGWindowLevelForKey, CGWindowLevelKey,
+};
 use objc2_foundation::{MainThreadMarker, NSPoint, NSRect, NSSize};
 use wallpaper_display::DisplayRect;
 
@@ -63,6 +68,46 @@ impl MacosWallpaperWindow {
         window.setOpaque(true);
         window.orderFrontRegardless();
         Ok(Self { window })
+    }
+
+    /// Show straight RGBA8 pixels (`width * 4` bytes per row, fully opaque) stretched over the
+    /// whole window.
+    pub fn set_rgba_image(
+        &self,
+        mtm: MainThreadMarker,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<(), DesktopError> {
+        let failed = DesktopError::WallpaperWindowUnavailable;
+        if rgba.len() != width as usize * height as usize * 4 || width == 0 || height == 0 {
+            return Err(failed);
+        }
+        let mut pixels = rgba.to_vec();
+        let color_space = CGColorSpace::new_device_rgb().ok_or(failed)?;
+        let bitmap_info =
+            CGImageAlphaInfo::PremultipliedLast.0 | CGImageByteOrderInfo::OrderDefault.0;
+        // SAFETY: `pixels` holds `width * height * 4` bytes and outlives `context`; the image
+        // created from the context copies the bytes.
+        let context = unsafe {
+            CGBitmapContextCreate(
+                pixels.as_mut_ptr().cast::<c_void>(),
+                width as usize,
+                height as usize,
+                8,
+                width as usize * 4,
+                Some(&color_space),
+                bitmap_info,
+            )
+        }
+        .ok_or(failed)?;
+        let image = CGBitmapContextCreateImage(Some(&context)).ok_or(failed)?;
+        // A zero size makes AppKit use the pixel size of the image.
+        let ns_image = NSImage::initWithCGImage_size(NSImage::alloc(), &image, NSSize::new(0.0, 0.0));
+        let view = NSImageView::imageViewWithImage(&ns_image, mtm);
+        view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
+        self.window.setContentView(Some(&view));
+        Ok(())
     }
 
     /// Move the window over a changed display rectangle.
