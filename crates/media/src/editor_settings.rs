@@ -1,5 +1,5 @@
 use crate::library::{LibraryError, atomic_write_bytes};
-use std::{env, error::Error, fmt, fs, io::Read, path::PathBuf};
+use std::{error::Error, fmt, fs, io::Read, path::PathBuf};
 use wallpaper_core::{
     editor_settings::{EditorSettingsValidationError, WallpaperEditorSettings},
     error::{AppError, ErrorCode},
@@ -15,12 +15,8 @@ pub struct EditorSettingsStore {
 impl EditorSettingsStore {
     /// Resolve `%APPDATA%\\WallpaperLite\\wallpaper-settings` for the current user.
     pub fn for_current_user() -> Result<Self, EditorSettingsError> {
-        let app_data =
-            env::var_os("APPDATA").ok_or(EditorSettingsError::DataDirectoryUnavailable)?;
-        let app_data = PathBuf::from(app_data);
-        if !app_data.is_absolute() {
-            return Err(EditorSettingsError::DataDirectoryUnavailable);
-        }
+        let app_data = crate::platform_dirs::user_data_base()
+            .ok_or(EditorSettingsError::DataDirectoryUnavailable)?;
         Ok(Self::at_directory(
             app_data.join("WallpaperLite").join("wallpaper-settings"),
         ))
@@ -139,6 +135,7 @@ impl Error for EditorSettingsError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
     use crate::{
         EditorColorSettings, NormalizedCrop, NormalizedPoint, PhysicalPosition, PlacementMode,
         RenderSettings, Scale2d,

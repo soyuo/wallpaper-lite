@@ -1,7 +1,7 @@
 //! Versioned, atomic persistence for the user's performance policy.
 
 use crate::library::atomic_write_bytes;
-use std::{env, error::Error, fmt, fs, io::Read, path::PathBuf};
+use std::{error::Error, fmt, fs, io::Read, path::PathBuf};
 use wallpaper_core::performance_policy::{
     PERFORMANCE_POLICY_SCHEMA_VERSION, PerformancePolicySettings,
 };
@@ -16,12 +16,8 @@ pub struct PerformancePolicyStore {
 impl PerformancePolicyStore {
     /// Resolve `%APPDATA%\\WallpaperLite\\performance-policy.json` for the current user.
     pub fn for_current_user() -> Result<Self, PerformancePolicyStoreError> {
-        let app_data =
-            env::var_os("APPDATA").ok_or(PerformancePolicyStoreError::DataDirectoryUnavailable)?;
-        let app_data = PathBuf::from(app_data);
-        if !app_data.is_absolute() {
-            return Err(PerformancePolicyStoreError::DataDirectoryUnavailable);
-        }
+        let app_data = crate::platform_dirs::user_data_base()
+            .ok_or(PerformancePolicyStoreError::DataDirectoryUnavailable)?;
         Ok(Self::at_path(
             app_data
                 .join("WallpaperLite")
@@ -129,6 +125,7 @@ impl Error for PerformancePolicyStoreError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
     use std::sync::atomic::{AtomicU64, Ordering};
     use wallpaper_core::performance_policy::PolicyAction;
 
