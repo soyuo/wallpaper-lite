@@ -96,29 +96,6 @@ impl fmt::Display for IpcError {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::IpcError;
-    use wallpaper_core::error::ErrorCode;
-
-    #[test]
-    fn public_error_does_not_include_transport_details() {
-        let error = IpcError::Transport(std::io::Error::other(
-            "C:\\Users\\example\\private\\wallpaper.jpg",
-        ));
-        let app_error = error.to_app_error();
-        let serialized = serde_json::to_string(&app_error).expect("serialize public error");
-
-        assert_eq!(app_error.code, ErrorCode::TransportError);
-        assert_eq!(
-            app_error.message,
-            "Could not communicate with wallpaper host."
-        );
-        assert!(!serialized.contains("C:\\Users\\example"));
-        assert!(!error.diagnostic_summary().contains("C:\\Users\\example"));
-    }
-}
-
 impl Error for IpcError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
@@ -143,5 +120,28 @@ pub(crate) fn from_io(error: io::Error) -> IpcError {
         | io::ErrorKind::ConnectionReset
         | io::ErrorKind::NotConnected => IpcError::Disconnected,
         _ => IpcError::Transport(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IpcError;
+    use wallpaper_core::error::ErrorCode;
+
+    #[test]
+    fn public_error_does_not_include_transport_details() {
+        let error = IpcError::Transport(std::io::Error::other(
+            "C:\\Users\\example\\private\\wallpaper.jpg",
+        ));
+        let app_error = error.to_app_error();
+        let serialized = serde_json::to_string(&app_error).expect("serialize public error");
+
+        assert_eq!(app_error.code, ErrorCode::TransportError);
+        assert_eq!(
+            app_error.message,
+            "Could not communicate with wallpaper host."
+        );
+        assert!(!serialized.contains("C:\\Users\\example"));
+        assert!(!error.diagnostic_summary().contains("C:\\Users\\example"));
     }
 }
