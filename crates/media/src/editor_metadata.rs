@@ -2,7 +2,7 @@
 
 use crate::library::atomic_write_bytes;
 use serde::{Deserialize, Serialize};
-use std::{env, fs, io::Read, path::PathBuf};
+use std::{fs, io::Read, path::PathBuf};
 use wallpaper_core::{
     editor_settings::WallpaperEditorSettings,
     error::{AppError, ErrorCode},
@@ -54,12 +54,8 @@ pub struct EditorPresetStore {
 
 impl EditorPresetStore {
     pub fn for_current_user() -> Result<Self, EditorMetadataError> {
-        let app_data =
-            env::var_os("APPDATA").ok_or(EditorMetadataError::DataDirectoryUnavailable)?;
-        let app_data = PathBuf::from(app_data);
-        if !app_data.is_absolute() {
-            return Err(EditorMetadataError::DataDirectoryUnavailable);
-        }
+        let app_data = crate::platform_dirs::user_data_base()
+            .ok_or(EditorMetadataError::DataDirectoryUnavailable)?;
         Ok(Self::at_directory(
             app_data.join("WallpaperLite").join("editor-presets"),
         ))
@@ -208,12 +204,8 @@ pub struct RecentWallpaperStore {
 
 impl RecentWallpaperStore {
     pub fn for_current_user() -> Result<Self, EditorMetadataError> {
-        let app_data =
-            env::var_os("APPDATA").ok_or(EditorMetadataError::DataDirectoryUnavailable)?;
-        let app_data = PathBuf::from(app_data);
-        if !app_data.is_absolute() {
-            return Err(EditorMetadataError::DataDirectoryUnavailable);
-        }
+        let app_data = crate::platform_dirs::user_data_base()
+            .ok_or(EditorMetadataError::DataDirectoryUnavailable)?;
         Ok(Self::at_path(
             app_data
                 .join("WallpaperLite")
@@ -371,6 +363,7 @@ fn has_duplicates(values: &[u64]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
     use std::{
         fs,
         sync::atomic::{AtomicU64, Ordering},
