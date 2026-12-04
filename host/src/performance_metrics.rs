@@ -540,8 +540,10 @@ fn sample_memory(
     };
 
     let mut result = ProcessMemorySnapshot::default();
-    let mut counters = PROCESS_MEMORY_COUNTERS_EX::default();
-    counters.cb = size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32;
+    let mut counters = PROCESS_MEMORY_COUNTERS_EX {
+        cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+        ..Default::default()
+    };
     if unsafe {
         GetProcessMemoryInfo(
             windows::Win32::System::Threading::GetCurrentProcess(),

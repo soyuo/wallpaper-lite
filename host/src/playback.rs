@@ -85,6 +85,7 @@ impl PlaybackWorker {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn start_with_policy_and_display_refresh(
         commands: PlaybackCommandReceiver,
         device: ID3D11Device,
@@ -789,6 +790,7 @@ impl PlaybackController {
         )
     }
 
+    #[cfg(test)]
     fn new_with_policy_and_display_refresh(
         device: ID3D11Device,
         frame_sender: RecoveryFrameSender,

@@ -80,10 +80,10 @@ fn malformed_input_returns_a_safe_typed_error() {
 
 #[test]
 fn rejects_other_wic_supported_formats() {
-    let path = fixture("unsupported.gif");
-    let error = decode_image(&path).expect_err("GIF is outside the supported image contract");
+    let path = fixture("unsupported.tiff");
+    let error = decode_image(&path).expect_err("TIFF is outside the supported image contract");
     assert_eq!(error, MediaError::UnsupportedImageFormat);
-    assert!(!error.diagnostic_summary().contains("unsupported.gif"));
+    assert!(!error.diagnostic_summary().contains("unsupported.tiff"));
 }
 
 #[test]

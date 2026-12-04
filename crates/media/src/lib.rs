@@ -11,6 +11,8 @@ mod display_profiles;
 mod editor_metadata;
 mod editor_settings;
 mod frame_queue;
+#[cfg(target_os = "windows")]
+mod gif;
 mod import;
 mod library;
 mod performance_policy;
@@ -421,7 +423,49 @@ pub struct VideoSource {
     metadata: VideoMetadata,
     decoder_mode: VideoDecoderMode,
     #[cfg(target_os = "windows")]
-    _platform: video::VideoSourceHandle,
+    backend: SourceBackend,
+}
+
+/// The platform decoder that produces this source's frames.
+#[cfg(target_os = "windows")]
+enum SourceBackend {
+    MediaFoundation(video::VideoSourceHandle),
+    Gif(gif::GifSource),
+}
+
+/// GIF files are recognized by their signature, not their extension.
+#[cfg(target_os = "windows")]
+fn has_gif_signature(path: &Path) -> bool {
+    use std::io::Read;
+
+    let mut signature = [0u8; 6];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut signature))
+        .is_ok()
+        && matches!(&signature, b"GIF87a" | b"GIF89a")
+}
+
+#[cfg(target_os = "windows")]
+fn open_backend(
+    path: &Path,
+    d3d11_device: Option<&windows::Win32::Graphics::Direct3D11::ID3D11Device>,
+) -> Result<(SourceBackend, VideoMetadata, VideoDecoderMode), MediaError> {
+    if has_gif_signature(path) {
+        let (source, metadata, mode) = gif::GifSource::open(path)?;
+        return Ok((SourceBackend::Gif(source), metadata, mode));
+    }
+    let (handle, metadata, mode) = video::open(path, d3d11_device)?;
+    Ok((SourceBackend::MediaFoundation(handle), metadata, mode))
+}
+
+#[cfg(target_os = "windows")]
+impl SourceBackend {
+    fn audio_engine(&self) -> Option<&audio_engine::AudioEngine> {
+        match self {
+            Self::MediaFoundation(handle) => handle.audio_engine.as_ref(),
+            Self::Gif(_) => None,
+        }
+    }
 }
 
 impl VideoSource {
@@ -429,11 +473,11 @@ impl VideoSource {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, MediaError> {
         #[cfg(target_os = "windows")]
         {
-            let (platform, metadata, decoder_mode) = video::open(path.as_ref(), None)?;
+            let (backend, metadata, decoder_mode) = open_backend(path.as_ref(), None)?;
             Ok(Self {
                 metadata,
                 decoder_mode,
-                _platform: platform,
+                backend,
             })
         }
         #[cfg(not(target_os = "windows"))]
@@ -454,9 +498,8 @@ impl VideoSource {
     pub fn has_audio(&self) -> bool {
         #[cfg(target_os = "windows")]
         {
-            self._platform
-                .audio_engine
-                .as_ref()
+            self.backend
+                .audio_engine()
                 .is_some_and(|engine| engine.has_audio())
         }
         #[cfg(not(target_os = "windows"))]
@@ -468,7 +511,7 @@ impl VideoSource {
     pub fn audio_time_100ns(&self) -> Option<i64> {
         #[cfg(target_os = "windows")]
         {
-            self._platform.audio_engine.as_ref()?.time_100ns()
+            self.backend.audio_engine()?.time_100ns()
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -480,9 +523,8 @@ impl VideoSource {
     pub fn audio_volume(&self) -> Option<f64> {
         #[cfg(target_os = "windows")]
         {
-            self._platform
-                .audio_engine
-                .as_ref()
+            self.backend
+                .audio_engine()
                 .filter(|engine| engine.has_audio())
                 .map(|engine| engine.volume())
         }
@@ -496,9 +538,8 @@ impl VideoSource {
     pub fn audio_is_muted(&self) -> Option<bool> {
         #[cfg(target_os = "windows")]
         {
-            self._platform
-                .audio_engine
-                .as_ref()
+            self.backend
+                .audio_engine()
                 .filter(|engine| engine.has_audio())
                 .map(|engine| engine.is_muted())
         }
@@ -517,7 +558,7 @@ impl VideoSource {
     ) -> Result<(), MediaError> {
         #[cfg(target_os = "windows")]
         {
-            let Some(engine) = self._platform.audio_engine.as_ref() else {
+            let Some(engine) = self.backend.audio_engine() else {
                 return Ok(());
             };
             engine.configure(volume_percent, muted || speed_percent != 100)?;
@@ -538,7 +579,10 @@ impl VideoSource {
     pub fn read_next(&mut self) -> Result<VideoReadEvent, MediaError> {
         #[cfg(target_os = "windows")]
         {
-            video::read_next(&mut self._platform)
+            match &mut self.backend {
+                SourceBackend::MediaFoundation(handle) => video::read_next(handle),
+                SourceBackend::Gif(source) => source.read_next(),
+            }
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -553,7 +597,10 @@ impl VideoSource {
         }
         #[cfg(target_os = "windows")]
         {
-            video::seek(&mut self._platform, position_100ns)
+            match &mut self.backend {
+                SourceBackend::MediaFoundation(handle) => video::seek(handle, position_100ns),
+                SourceBackend::Gif(source) => source.seek(position_100ns),
+            }
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -568,11 +615,11 @@ impl VideoSource {
         path: impl AsRef<Path>,
         device: &windows::Win32::Graphics::Direct3D11::ID3D11Device,
     ) -> Result<Self, MediaError> {
-        let (platform, metadata, decoder_mode) = video::open(path.as_ref(), Some(device))?;
+        let (backend, metadata, decoder_mode) = open_backend(path.as_ref(), Some(device))?;
         Ok(Self {
             metadata,
             decoder_mode,
-            _platform: platform,
+            backend,
         })
     }
 }

@@ -60,7 +60,7 @@ fn imports_mixed_folder_by_content_keeps_sources_and_deduplicates_by_canonical_p
     fs::copy(fixture("pixels.png"), &png_as_jpeg).unwrap();
     fs::copy(fixture("short-h264.mp4"), &mp4_as_binary).unwrap();
     fs::copy(fixture("tiny.bmp"), &bmp).unwrap();
-    fs::copy(fixture("unsupported.gif"), &invalid).unwrap();
+    fs::copy(fixture("unsupported.tiff"), &invalid).unwrap();
     fs::copy(fixture("h264-avi.avi"), &unsupported_container).unwrap();
     fs::copy(fixture("unsupported-mpeg4.mp4"), &unsupported_codec).unwrap();
     let source_bytes = [
@@ -143,4 +143,20 @@ fn reports_unavailable_and_corrupt_candidates_without_creating_entries() {
             && result.failure == Some(ImportFailure::InvalidMedia)
     }));
     assert_eq!(store.load().unwrap(), WallpaperLibrary::default());
+}
+
+#[test]
+fn imports_animated_gif_as_video_content_and_keeps_the_source() {
+    let directory = TestDirectory::new();
+    let gif = directory.path().join("looping.dat");
+    fs::copy(fixture("animated.gif"), &gif).unwrap();
+    let source_bytes = fs::read(&gif).unwrap();
+    let store = CatalogStore::at_path(directory.path().join("library.json"));
+
+    let results = import_local_media(&store, std::slice::from_ref(&gif)).unwrap();
+
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].status, ImportStatus::Imported);
+    assert_eq!(store.load().unwrap().entries().len(), 1);
+    assert_eq!(fs::read(&gif).unwrap(), source_bytes);
 }

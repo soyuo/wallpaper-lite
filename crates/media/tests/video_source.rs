@@ -302,3 +302,56 @@ fn video_source_reports_unsupported_platform() {
         Err(MediaError::UnsupportedVideoPlatform)
     ));
 }
+
+#[cfg(target_os = "windows")]
+fn expect_gif_frame(source: &mut VideoSource, pts: i64, duration: i64) -> Vec<u8> {
+    match source.read_next().expect("GIF frame should decode") {
+        VideoReadEvent::Frame(frame) => {
+            assert_eq!((frame.width(), frame.height()), (4, 2));
+            assert_eq!(frame.pixel_format(), VideoPixelFormat::Rgba8);
+            assert_eq!((frame.pts_100ns(), frame.duration_100ns()), (pts, duration));
+            frame.rgba8().to_vec()
+        }
+        _ => panic!("GIF ended early"),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn pixel(rgba: &[u8], x: usize, y: usize) -> [u8; 4] {
+    rgba[(y * 4 + x) * 4..][..4].try_into().unwrap()
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn animated_gif_plays_as_composited_frames_with_gif_timing_and_disposal() {
+    let path = fixture("animated.gif");
+    let original_bytes = fs::read(&path).unwrap();
+    let mut source = VideoSource::open(&path).expect("animated GIF should open");
+    let metadata = source.metadata();
+    assert_eq!((metadata.width(), metadata.height()), (4, 2));
+    // 200 ms + 300 ms + (0 cs raised to 100 ms).
+    assert_eq!(metadata.duration_100ns(), 6_000_000);
+    assert_eq!(source.decoder_mode(), VideoDecoderMode::Software);
+
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    let first = expect_gif_frame(&mut source, 0, 2_000_000);
+    assert_eq!((pixel(&first, 0, 0), pixel(&first, 3, 1)), (RED, RED));
+    let second = expect_gif_frame(&mut source, 2_000_000, 3_000_000);
+    assert_eq!((pixel(&second, 1, 0), pixel(&second, 2, 0)), (RED, BLUE));
+    // The second frame is disposed to the background, so only the third frame's pixels remain.
+    let third = expect_gif_frame(&mut source, 5_000_000, 1_000_000);
+    assert_eq!((pixel(&third, 0, 0), pixel(&third, 1, 1)), (GREEN, RED));
+    assert_eq!(pixel(&third, 3, 0)[3], 0);
+    assert!(matches!(
+        source.read_next().unwrap(),
+        VideoReadEvent::EndOfStream
+    ));
+
+    source.seek(2_500_000).expect("GIF should seek");
+    let after_seek = expect_gif_frame(&mut source, 2_000_000, 3_000_000);
+    assert_eq!(after_seek, second);
+    drop(source);
+    assert_eq!(fs::read(&path).unwrap(), original_bytes);
+}
