@@ -32,6 +32,8 @@
 
 Milestone assignment must match the listed scope and the milestone's remote acceptance criteria. Do not pull post-release ideas into these phases.
 
+The `User request` milestone is not a phase. It holds user feature requests outside Phase 0–8 scope. Phase sequencing ignores it, and its issues are exempt from the one-phase-milestone rule until triage moves them into a phase or closes them.
+
 ## Labels
 
 Apply exactly one work-type label to each issue:
