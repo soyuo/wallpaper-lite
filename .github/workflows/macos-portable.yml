@@ -24,7 +24,11 @@ jobs:
       - run: cargo test -p wallpaper-core
       - name: Provide the host sidecar the Tauri build expects
         run: |
-          cargo build -p wallpaper-host
+          # A placeholder: tauri-build copies the sidecar onto target/debug/wallpaper-host,
+          # so the real binary cannot be used as the source.
           mkdir -p apps/ui/src-tauri/binaries
-          cp target/debug/wallpaper-host apps/ui/src-tauri/binaries/wallpaper-host-aarch64-apple-darwin
+          printf "#!/bin/sh
+" > apps/ui/src-tauri/binaries/wallpaper-host-aarch64-apple-darwin
+          chmod +x apps/ui/src-tauri/binaries/wallpaper-host-aarch64-apple-darwin
+          cargo check -p wallpaper-host
       - run: cargo check -p wallpaper-ui
