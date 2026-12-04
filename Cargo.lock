@@ -2251,18 +2251,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d425caf1df73233f29fd8a5c3e5edbc30d2d4307870f802d18f00d83dc5141a6"
 dependencies = [
  "bitflags 2.13.2",
-<<<<<<< HEAD
  "block2",
-=======
->>>>>>> feature/205-macos-system-events
  "objc2",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-io-surface",
-<<<<<<< HEAD
  "objc2-metal",
-=======
->>>>>>> feature/205-macos-system-events
 ]
 
 [[package]]
@@ -2317,7 +2311,6 @@ dependencies = [
 ]
 
 [[package]]
-<<<<<<< HEAD
 name = "objc2-media-toolbox"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2330,8 +2323,6 @@ dependencies = [
 ]
 
 [[package]]
-=======
->>>>>>> feature/205-macos-system-events
 name = "objc2-metal"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
