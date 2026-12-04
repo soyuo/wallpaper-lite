@@ -14,6 +14,8 @@ mod frame_queue;
 #[cfg(target_os = "windows")]
 mod gif;
 mod import;
+#[cfg(target_os = "macos")]
+mod imageio;
 mod library;
 mod performance_policy;
 mod playback;
@@ -62,11 +64,11 @@ pub use wallpaper_display::{
     DisplayProfileValidationError,
 };
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
 const MAX_IMAGE_DIMENSION: u32 = 16_384;
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
 const MAX_IMAGE_PIXELS: u64 = 64 * 1024 * 1024;
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
 const BYTES_PER_PIXEL: u32 = 4;
 
 /// A decoded image using tightly packed, top-to-bottom RGBA8 pixels.
@@ -626,6 +628,8 @@ impl VideoSource {
 
 /// Decode the first frame of a PNG, JPEG, or BMP file into an owned RGBA8 pixel buffer.
 ///
+/// Windows decodes with WIC and macOS with ImageIO.
+///
 /// Dimensions are limited to 16,384 per axis and 67,108,864 pixels before allocating the buffer.
 /// The source file is opened for reading only and is never modified.
 pub fn decode_image(path: impl AsRef<Path>) -> Result<DecodedImage, MediaError> {
@@ -633,14 +637,18 @@ pub fn decode_image(path: impl AsRef<Path>) -> Result<DecodedImage, MediaError> 
     {
         wic::decode_image(path.as_ref())
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    {
+        imageio::decode_image(path.as_ref())
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
         let _ = path;
         Err(MediaError::UnsupportedPlatform)
     }
 }
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(any(target_os = "windows", target_os = "macos", test))]
 fn checked_pixel_layout(width: u32, height: u32) -> Result<(u32, usize), MediaError> {
     if width == 0 || height == 0 {
         return Err(MediaError::InvalidDimensions);
