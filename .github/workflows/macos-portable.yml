@@ -22,4 +22,9 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test -p wallpaper-core
+      - name: Provide the host sidecar the Tauri build expects
+        run: |
+          cargo build -p wallpaper-host
+          mkdir -p apps/ui/src-tauri/binaries
+          cp target/debug/wallpaper-host apps/ui/src-tauri/binaries/wallpaper-host-aarch64-apple-darwin
       - run: cargo check -p wallpaper-ui
