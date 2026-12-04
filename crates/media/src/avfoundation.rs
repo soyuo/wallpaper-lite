@@ -1,12 +1,13 @@
-//! macOS video decoding through AVFoundation (video track only; audio is not played yet).
+//! macOS video decoding through AVFoundation; audio plays through a separate `AVPlayer`
+//! that the host keeps in step with the video clock.
 
 use std::{path::Path, slice};
 
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_av_foundation::{
-    AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput, AVAssetTrack, AVMediaTypeVideo,
-    AVURLAsset,
+    AVAssetReader, AVAssetReaderStatus, AVAssetReaderTrackOutput, AVAssetTrack, AVMediaTypeAudio,
+    AVMediaTypeVideo, AVPlayer, AVURLAsset,
 };
 use objc2_core_media::{CMTime, CMTimeFlags, CMTimeRange, CMSampleBuffer};
 use objc2_core_video::{
@@ -32,6 +33,7 @@ pub(super) struct AvSource {
     asset_reader: Retained<AVAssetReader>,
     default_frame_duration_100ns: i64,
     duration_100ns: i64,
+    audio: Option<Retained<AVPlayer>>,
 }
 
 fn to_100ns(time: CMTime) -> Option<i64> {
@@ -93,6 +95,14 @@ impl AvSource {
         let default_frame_duration_100ns = (TICKS_PER_SECOND as f64 / f64::from(frame_rate)) as i64;
 
         let (asset_reader, reader) = start_reader(&asset, &track, 0, duration_100ns)?;
+        // SAFETY: `asset` is a valid asset and `AVMediaTypeAudio` a valid media type.
+        #[allow(deprecated)]
+        let has_audio = unsafe { AVMediaTypeAudio }
+            .is_some_and(|audio_type| unsafe { asset.tracksWithMediaType(audio_type) }.count() > 0);
+        let audio = has_audio.then(|| {
+            // SAFETY: `url` is a valid file URL; the player starts paused.
+            unsafe { AVPlayer::playerWithURL(&url) }
+        });
         Ok((
             Self {
                 asset,
@@ -101,6 +111,7 @@ impl AvSource {
                 asset_reader,
                 default_frame_duration_100ns,
                 duration_100ns,
+                audio,
             },
             metadata,
             VideoDecoderMode::Software,
@@ -136,7 +147,45 @@ impl AvSource {
         .map_err(|_| MediaError::VideoSeekFailed { hresult: 0 })?;
         self.asset_reader = asset_reader;
         self.reader = reader;
+        if let Some(player) = &self.audio {
+            // SAFETY: `player` is a valid AVPlayer; the time is a valid CMTime.
+            unsafe { player.seekToTime(from_100ns(position_100ns)) };
+        }
         Ok(())
+    }
+
+    pub(super) fn has_audio(&self) -> bool {
+        self.audio.is_some()
+    }
+
+    pub(super) fn audio_time_100ns(&self) -> Option<i64> {
+        // SAFETY: `player` is a valid AVPlayer.
+        to_100ns(unsafe { self.audio.as_ref()?.currentTime() })
+    }
+
+    pub(super) fn audio_volume(&self) -> Option<f64> {
+        // SAFETY: `player` is a valid AVPlayer.
+        Some(f64::from(unsafe { self.audio.as_ref()?.volume() }))
+    }
+
+    pub(super) fn audio_is_muted(&self) -> Option<bool> {
+        // SAFETY: `player` is a valid AVPlayer.
+        Some(unsafe { self.audio.as_ref()?.isMuted() })
+    }
+
+    /// Mirrors the Windows engine: audio is muted and paused unless playing at 100% speed.
+    pub(super) fn configure_audio(&self, volume_percent: u8, muted: bool, speed_percent: u16, playing: bool) {
+        let Some(player) = &self.audio else { return };
+        // SAFETY: `player` is a valid AVPlayer.
+        unsafe {
+            player.setVolume(f32::from(volume_percent.min(100)) / 100.0);
+            player.setMuted(muted || speed_percent != 100);
+            if speed_percent == 100 && playing {
+                player.play();
+            } else {
+                player.pause();
+            }
+        }
     }
 }
 

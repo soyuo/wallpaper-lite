@@ -517,7 +517,11 @@ impl VideoSource {
                 .audio_engine()
                 .is_some_and(|engine| engine.has_audio())
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.has_audio()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             false
         }
@@ -528,7 +532,11 @@ impl VideoSource {
         {
             self.backend.audio_engine()?.time_100ns()
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.audio_time_100ns()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             None
         }
@@ -543,7 +551,11 @@ impl VideoSource {
                 .filter(|engine| engine.has_audio())
                 .map(|engine| engine.volume())
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.audio_volume()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             None
         }
@@ -558,7 +570,11 @@ impl VideoSource {
                 .filter(|engine| engine.has_audio())
                 .map(|engine| engine.is_muted())
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.audio_is_muted()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             None
         }
@@ -585,8 +601,8 @@ impl VideoSource {
         }
         #[cfg(target_os = "macos")]
         {
-            // AVFoundation audio output is not implemented; video plays silently.
-            let _ = (volume_percent, muted, speed_percent, playing);
+            self.backend
+                .configure_audio(volume_percent, muted, speed_percent, playing);
             Ok(())
         }
         #[cfg(not(any(target_os = "windows", target_os = "macos")))]
