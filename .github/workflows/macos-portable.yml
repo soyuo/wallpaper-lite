@@ -22,12 +22,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test -p wallpaper-core
-      - name: Provide the host sidecar the Tauri build expects
-        run: |
-          # A placeholder: tauri-build copies the sidecar onto target/debug/wallpaper-host,
-          # so the real binary cannot be used as the source.
-          mkdir -p apps/ui/src-tauri/binaries
-          echo "#!/bin/sh" > apps/ui/src-tauri/binaries/wallpaper-host-aarch64-apple-darwin
-          chmod +x apps/ui/src-tauri/binaries/wallpaper-host-aarch64-apple-darwin
-          cargo check -p wallpaper-host
-      - run: cargo check -p wallpaper-ui
+      - run: cargo check -p wallpaper-host
+      - name: Check the Tauri backend without bundling the host sidecar
+        env:
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]}}'
+        run: cargo check -p wallpaper-ui
