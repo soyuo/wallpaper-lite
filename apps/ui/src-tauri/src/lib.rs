@@ -8,6 +8,10 @@ use wallpaper_core::error::ErrorCode;
 use wallpaper_media::{CatalogStore, ImportResult, import_local_media};
 
 mod app_info;
+#[cfg(windows)]
+mod autostart;
+#[cfg(target_os = "macos")]
+#[path = "autostart_macos.rs"]
 mod autostart;
 mod displays;
 mod editor;

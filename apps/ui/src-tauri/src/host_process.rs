@@ -1,4 +1,4 @@
-//! Launches, waits for, and stops the bundled `wallpaper-host.exe`.
+//! Launches, waits for, and stops the bundled wallpaper host executable.
 //!
 //! The host owns the desktop wallpaper windows, so it must outlive the settings
 //! window. This module therefore never kills the host with the UI process: it
@@ -6,11 +6,13 @@
 
 use std::{
     io,
-    os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 
 use wallpaper_core::error::{AppError, ErrorCode};
 use wallpaper_ipc::{
@@ -18,7 +20,11 @@ use wallpaper_ipc::{
     protocol::{HOST_ALREADY_RUNNING_EXIT_CODE, ResponseResult},
 };
 
+#[cfg(windows)]
 const HOST_EXECUTABLE: &str = "wallpaper-host.exe";
+#[cfg(not(windows))]
+const HOST_EXECUTABLE: &str = "wallpaper-host";
+#[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const READY_TIMEOUT: Duration = Duration::from_secs(10);
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
@@ -41,12 +47,14 @@ fn host_executable_path(ui_executable: &Path) -> Option<PathBuf> {
 }
 
 fn spawn_host(path: &Path) -> io::Result<Child> {
-    Command::new(path)
+    let mut command = Command::new(path);
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
+    command.spawn()
 }
 
 fn launch_failed(message: &'static str) -> AppError {
