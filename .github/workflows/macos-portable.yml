@@ -21,5 +21,5 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test -p wallpaper-core
+      - run: cargo test -p wallpaper-core -p wallpaper-media -p wallpaper-ipc
       - run: cargo check -p wallpaper-host
