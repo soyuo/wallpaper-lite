@@ -22,5 +22,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test -p wallpaper-core -p wallpaper-media -p wallpaper-ipc -p wallpaper-desktop -- --test-threads=1
+      - run: cargo test -p wallpaper-core -p wallpaper-media -p wallpaper-ipc -p wallpaper-desktop -p wallpaper-renderer -- --test-threads=1
       - run: cargo check -p wallpaper-host
+      - name: Check the Tauri backend without bundling the host sidecar
+        env:
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]}}'
+        run: cargo check -p wallpaper-ui
