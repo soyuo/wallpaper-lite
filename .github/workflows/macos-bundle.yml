@@ -1,0 +1,45 @@
+name: macOS app bundle
+
+# Builds an unsigned .app to prove the Tauri bundle config works on macOS.
+# It is not signed or notarized, and it is not launched.
+on:
+  pull_request:
+    paths:
+      - 'apps/ui/**'
+      - 'host/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/macos-bundle.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Build unsigned .app on macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/ui/package-lock.json
+      - name: Build the host sidecar
+        run: |
+          # A separate target dir: tauri-build replaces target/release/wallpaper-host with the sidecar copy.
+          cargo build --release -p wallpaper-host --target-dir "$RUNNER_TEMP/host-target"
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          mkdir -p apps/ui/src-tauri/binaries
+          cp "$RUNNER_TEMP/host-target/release/wallpaper-host" "apps/ui/src-tauri/binaries/wallpaper-host-$triple"
+      - name: Build the app bundle
+        working-directory: apps/ui
+        run: |
+          npm ci
+          npx tauri build --bundles app
+      - name: Show the bundle contents
+        run: find target/release/bundle/macos -maxdepth 4 | head -30
