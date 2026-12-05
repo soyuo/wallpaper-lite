@@ -24,5 +24,9 @@ tracing-subscriber = { workspace = true, features = ["fmt"] }
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = "0.3.2"
+objc2-foundation = "0.3.2"
+
 [dev-dependencies]
 serde_json = { workspace = true }
