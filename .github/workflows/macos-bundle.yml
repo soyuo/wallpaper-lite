@@ -31,10 +31,11 @@ jobs:
           cache-dependency-path: apps/ui/package-lock.json
       - name: Build the host sidecar
         run: |
-          cargo build --release -p wallpaper-host
+          # A separate target dir: tauri-build replaces target/release/wallpaper-host with the sidecar copy.
+          cargo build --release -p wallpaper-host --target-dir "$RUNNER_TEMP/host-target"
           triple=$(rustc -vV | sed -n 's/^host: //p')
           mkdir -p apps/ui/src-tauri/binaries
-          cp target/release/wallpaper-host "apps/ui/src-tauri/binaries/wallpaper-host-$triple"
+          cp "$RUNNER_TEMP/host-target/release/wallpaper-host" "apps/ui/src-tauri/binaries/wallpaper-host-$triple"
       - name: Build the app bundle
         working-directory: apps/ui
         run: |
