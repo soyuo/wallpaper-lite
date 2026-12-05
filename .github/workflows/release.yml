@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes wallpaper-setup.exe and its SHA-256 as a GitHub release.
+# Publishes wallpaper-setup.exe and the unsigned macOS dmg, each with a SHA-256, as a GitHub release.
 # - Push a tag such as v0.1.0 that points at a commit on main, or
 # - run the workflow by hand from main and give the tag to create.
 on:
@@ -106,9 +106,74 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  build-macos:
+    name: Build the unsigned macOS app and dmg
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag, the branch and the version
+        run: |
+          set -e
+          echo "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "Bad tag $RELEASE_TAG"; exit 1; }
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor HEAD origin/main || { echo 'The release commit is not on main.'; exit 1; }
+          version="${RELEASE_TAG#v}"
+          tauri=$(sed -n 's/.*"version": "\(.*\)".*/\1/p' apps/ui/src-tauri/tauri.conf.json | head -1)
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$tauri" = "$version" ] && [ "$cargo" = "$version" ] || { echo "Version mismatch: tag $version, tauri $tauri, Cargo $cargo"; exit 1; }
+
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@v2.9.3
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/ui/package-lock.json
+
+      - name: Rust tests
+        run: cargo test -p wallpaper-core -p wallpaper-media -p wallpaper-ipc -p wallpaper-desktop -p wallpaper-renderer -- --test-threads=1
+
+      - name: Build the host sidecar
+        run: |
+          # A separate target dir: tauri-build replaces target/release/wallpaper-host with the sidecar copy.
+          cargo build --release -p wallpaper-host --target-dir "$RUNNER_TEMP/host-target"
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          mkdir -p apps/ui/src-tauri/binaries
+          cp "$RUNNER_TEMP/host-target/release/wallpaper-host" "apps/ui/src-tauri/binaries/wallpaper-host-$triple"
+
+      - name: Build the app and dmg
+        working-directory: apps/ui
+        run: |
+          npm ci
+          npx tauri build --bundles app,dmg
+
+      - name: Write the checksum
+        run: |
+          mkdir -p dist-macos
+          dmg=$(ls target/release/bundle/dmg/*.dmg | head -1)
+          cp "$dmg" dist-macos/wallpaper-lite-macos.dmg
+          (cd dist-macos && shasum -a 256 wallpaper-lite-macos.dmg > wallpaper-lite-macos.dmg.sha256 && cat wallpaper-lite-macos.dmg.sha256)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist-macos/*
+          if-no-files-found: error
+
   release:
     name: Publish the release
-    needs: build
+    needs: [build, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -120,13 +185,22 @@ jobs:
           name: setup
           path: dist
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos
+          path: dist
+
       - uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
           prerelease: ${{ github.event_name == 'workflow_dispatch' && inputs.prerelease || contains(github.ref_name, '-') }}
           generate_release_notes: true
+          body: |
+            macOS: the dmg is unsigned and not notarized, so Gatekeeper blocks it until you right-click the app and choose Open (or run `xattr -dr com.apple.quarantine` on it). It was built and unit-tested in CI but has not been run on a real Mac.
           fail_on_unmatched_files: true
           files: |
             dist/wallpaper-setup.exe
             dist/wallpaper-setup.exe.sha256
+            dist/wallpaper-lite-macos.dmg
+            dist/wallpaper-lite-macos.dmg.sha256
