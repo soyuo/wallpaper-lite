@@ -9,6 +9,34 @@ use crate::{IpcError, error::from_io};
 
 pub const PIPE_NAME: &str = r"\\.\pipe\wallpaper-lite";
 pub const PLAYBACK_EVENTS_PIPE_NAME: &str = r"\\.\pipe\wallpaper-lite-playback-events";
+
+/// Endpoint of the host control channel: a named pipe on Windows, a Unix socket
+/// in the per-user temporary directory elsewhere.
+pub fn control_endpoint() -> String {
+    endpoint(PIPE_NAME, "wallpaper-lite.sock")
+}
+
+/// Endpoint of the host playback-event channel.
+pub fn events_endpoint() -> String {
+    endpoint(
+        PLAYBACK_EVENTS_PIPE_NAME,
+        "wallpaper-lite-playback-events.sock",
+    )
+}
+
+#[cfg(windows)]
+fn endpoint(pipe_name: &str, _socket_name: &str) -> String {
+    pipe_name.to_owned()
+}
+
+#[cfg(not(windows))]
+fn endpoint(_pipe_name: &str, socket_name: &str) -> String {
+    std::env::temp_dir()
+        .join(socket_name)
+        .to_string_lossy()
+        .into_owned()
+}
+
 pub const PROTOCOL_VERSION: u16 = 13;
 /// Exit code of a host that found another host already running.
 pub const HOST_ALREADY_RUNNING_EXIT_CODE: u8 = 3;

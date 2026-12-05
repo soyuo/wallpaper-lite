@@ -2,7 +2,7 @@
 
 use std::{
     collections::HashSet,
-    env, fmt,
+    fmt,
     fs::{self, File, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -263,11 +263,8 @@ pub struct CatalogStore {
 impl CatalogStore {
     /// Resolve the design's `%APPDATA%\\WallpaperLite\\library.json` location.
     pub fn for_current_user() -> Result<Self, LibraryError> {
-        let app_data = env::var_os("APPDATA").ok_or(LibraryError::DataDirectoryUnavailable)?;
-        let root = PathBuf::from(app_data);
-        if !root.is_absolute() {
-            return Err(LibraryError::DataDirectoryUnavailable);
-        }
+        let root = crate::platform_dirs::user_data_base()
+            .ok_or(LibraryError::DataDirectoryUnavailable)?;
         Ok(Self::at_path(
             root.join("WallpaperLite").join("library.json"),
         ))
@@ -583,6 +580,7 @@ fn paths_refer_to_same_location(left: &Path, right: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
 
     static TEST_DIRECTORY_COUNTER: AtomicU64 = AtomicU64::new(0);
 
