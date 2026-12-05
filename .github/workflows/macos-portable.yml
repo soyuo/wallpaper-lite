@@ -1,0 +1,29 @@
+name: macOS portable crates
+
+# Builds and unit-tests the crates that do not depend on Windows APIs.
+# This does not run any desktop host, renderer, or media playback on a real Mac.
+on:
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'host/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/macos-portable.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable-crates:
+    name: Test portable crates on macOS
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p wallpaper-core -p wallpaper-ipc -p wallpaper-desktop -p wallpaper-renderer
+      # AVFoundation readers hang when tests run in parallel.
+      - run: cargo test -p wallpaper-media -- --test-threads=1
+      - run: cargo check -p wallpaper-host

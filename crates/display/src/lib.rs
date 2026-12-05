@@ -7,6 +7,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 #[cfg(target_os = "windows")]
 mod windows;
+#[cfg(target_os = "macos")]
+mod macos;
 
 mod profiles;
 
@@ -357,24 +359,66 @@ impl fmt::Display for DisplayError {
 
 impl std::error::Error for DisplayError {}
 
+/// Source of the currently active desktop display targets.
+///
+/// Each platform provides one implementation; [`enumerate_displays`] selects it for the
+/// current build so callers stay platform-neutral.
+pub trait DisplayEnumerator {
+    /// Enumerates the currently active desktop display targets.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DisplayError`] when the platform cannot report a consistent topology.
+    fn enumerate(&self) -> Result<DisplaySnapshot, DisplayError>;
+}
+
+/// Display enumeration for the platform this crate was built for.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PlatformDisplayEnumerator;
+
+#[cfg(target_os = "windows")]
+impl DisplayEnumerator for PlatformDisplayEnumerator {
+    fn enumerate(&self) -> Result<DisplaySnapshot, DisplayError> {
+        windows::enumerate_displays()
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl DisplayEnumerator for PlatformDisplayEnumerator {
+    fn enumerate(&self) -> Result<DisplaySnapshot, DisplayError> {
+        macos::enumerate_displays()
+    }
+}
+
+/// Other builds retain the shared display contracts for tests and tools.
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+impl DisplayEnumerator for PlatformDisplayEnumerator {
+    fn enumerate(&self) -> Result<DisplaySnapshot, DisplayError> {
+        Err(DisplayError::UnsupportedPlatform)
+    }
+}
+
 /// Enumerates the currently active desktop display targets.
 ///
 /// Callers must configure per-monitor DPI awareness before enumeration so GDI monitor
 /// rectangles are returned in physical desktop pixels rather than virtualized coordinates.
-#[cfg(target_os = "windows")]
 pub fn enumerate_displays() -> Result<DisplaySnapshot, DisplayError> {
-    windows::enumerate_displays()
-}
-
-/// Non-Windows builds retain the shared display contracts for tests and tools.
-#[cfg(not(target_os = "windows"))]
-pub fn enumerate_displays() -> Result<DisplaySnapshot, DisplayError> {
-    Err(DisplayError::UnsupportedPlatform)
+    PlatformDisplayEnumerator.enumerate()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn non_windows_enumeration_reports_unsupported_platform() {
+        assert_eq!(
+            PlatformDisplayEnumerator.enumerate(),
+            Err(DisplayError::UnsupportedPlatform)
+        );
+    }
+
 
     fn display(path: &str, bounds: DisplayRect) -> DisplayInfo {
         DisplayInfo::new(
