@@ -24,6 +24,34 @@ pub use image::{D3d11ImagePresenter, set_sharp_upscaling};
 #[cfg(target_os = "macos")]
 pub use metal::MetalImagePresenter;
 
+/// Platform-neutral view of a renderer that shows decoded RGBA images.
+///
+/// Direct3D 11 (Windows) and Metal (macOS) implement it, so shared code can upload a still
+/// image or a CPU video frame without naming the graphics API. Placement, transforms and
+/// presentation stay on the concrete types because they differ per platform.
+pub trait ImageRenderBackend {
+    /// Replaces the image shown by this backend.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RendererError`] when the pixels cannot be uploaded.
+    fn set_image(&mut self, image: &wallpaper_media::DecodedImage) -> Result<(), RendererError>;
+}
+
+#[cfg(target_os = "windows")]
+impl ImageRenderBackend for D3d11ImagePresenter {
+    fn set_image(&mut self, image: &wallpaper_media::DecodedImage) -> Result<(), RendererError> {
+        D3d11ImagePresenter::set_image(self, image)
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl ImageRenderBackend for MetalImagePresenter {
+    fn set_image(&mut self, image: &wallpaper_media::DecodedImage) -> Result<(), RendererError> {
+        MetalImagePresenter::set_image(self, image)
+    }
+}
+
 /// Failure while creating the rendering device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RendererError {

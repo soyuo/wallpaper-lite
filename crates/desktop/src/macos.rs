@@ -7,7 +7,8 @@ use std::ffi::c_void;
 
 use objc2::{AllocAnyThread, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{
-    NSBackingStoreType, NSImage, NSImageScaling, NSImageView, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSBackingStoreType, NSImage, NSImageScaling, NSImageView, NSWindow, NSWindowCollectionBehavior,
+    NSWindowStyleMask,
 };
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapContextCreateImage, CGColorSpace, CGImageAlphaInfo,
@@ -57,8 +58,10 @@ impl MacosWallpaperWindow {
         };
         // SAFETY: main thread; the window is owned by `window`, not by AppKit.
         unsafe { window.setReleasedWhenClosed(false) };
-        window.setLevel(isize::try_from(CGWindowLevelForKey(CGWindowLevelKey::DesktopWindowLevelKey))
-            .map_err(|_| DesktopError::DesktopBackgroundLayerUnavailable)?);
+        window.setLevel(
+            isize::try_from(CGWindowLevelForKey(CGWindowLevelKey::DesktopWindowLevelKey))
+                .map_err(|_| DesktopError::DesktopBackgroundLayerUnavailable)?,
+        );
         window.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
                 | NSWindowCollectionBehavior::Stationary
@@ -103,11 +106,8 @@ impl MacosWallpaperWindow {
         .ok_or(failed)?;
         let image = CGBitmapContextCreateImage(Some(&context)).ok_or(failed)?;
         // A zero size makes AppKit use the pixel size of the image.
-        let ns_image = NSImage::initWithCGImage_size(
-            NSImage::alloc(),
-            &image,
-            NSSize::new(0.0, 0.0),
-        );
+        let ns_image =
+            NSImage::initWithCGImage_size(NSImage::alloc(), &image, NSSize::new(0.0, 0.0));
         let view = NSImageView::imageViewWithImage(&ns_image, mtm);
         view.setImageScaling(NSImageScaling::ScaleAxesIndependently);
         self.window.setContentView(Some(&view));
