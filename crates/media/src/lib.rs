@@ -71,7 +71,6 @@ pub use wallpaper_display::{
 const MAX_IMAGE_DIMENSION: u32 = 16_384;
 #[cfg(any(target_os = "windows", target_os = "macos", test))]
 const MAX_IMAGE_PIXELS: u64 = 64 * 1024 * 1024;
-#[cfg(any(target_os = "windows", target_os = "macos", test))]
 const BYTES_PER_PIXEL: u32 = 4;
 
 /// A decoded image using tightly packed, top-to-bottom RGBA8 pixels.
@@ -84,6 +83,26 @@ pub struct DecodedImage {
 }
 
 impl DecodedImage {
+    /// Wraps the CPU pixels of a decoded video frame so it can be drawn like a still image.
+    ///
+    /// Returns `None` when the frame has no CPU pixels or they are not tightly packed.
+    pub fn from_video_frame(frame: &DecodedVideoFrame) -> Option<Self> {
+        let expected = u64::from(frame.stride()) * u64::from(frame.height());
+        if frame.width() == 0
+            || frame.height() == 0
+            || frame.stride() != frame.width() * BYTES_PER_PIXEL
+            || frame.rgba8().len() as u64 != expected
+        {
+            return None;
+        }
+        Some(Self {
+            width: frame.width(),
+            height: frame.height(),
+            stride: frame.stride(),
+            rgba8: frame.rgba8().to_vec(),
+        })
+    }
+
     pub const fn width(&self) -> u32 {
         self.width
     }
