@@ -7,6 +7,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 #[cfg(target_os = "windows")]
 mod windows;
+#[cfg(target_os = "macos")]
+mod macos;
 
 mod profiles;
 
@@ -381,8 +383,15 @@ impl DisplayEnumerator for PlatformDisplayEnumerator {
     }
 }
 
-/// Non-Windows builds retain the shared display contracts for tests and tools.
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+impl DisplayEnumerator for PlatformDisplayEnumerator {
+    fn enumerate(&self) -> Result<DisplaySnapshot, DisplayError> {
+        macos::enumerate_displays()
+    }
+}
+
+/// Other builds retain the shared display contracts for tests and tools.
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 impl DisplayEnumerator for PlatformDisplayEnumerator {
     fn enumerate(&self) -> Result<DisplaySnapshot, DisplayError> {
         Err(DisplayError::UnsupportedPlatform)
