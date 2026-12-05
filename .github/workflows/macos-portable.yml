@@ -1,7 +1,11 @@
 name: macOS portable crates
 
 # Builds and unit-tests the crates that do not depend on Windows APIs.
+<<<<<<< HEAD
 # This does not run any desktop host, renderer, or media playback on a real Mac.
+=======
+# This does not run any desktop host, renderer, or media playback on macOS.
+>>>>>>> origin/main
 on:
   pull_request:
     paths:
@@ -19,6 +23,7 @@ jobs:
   portable-crates:
     name: Test portable crates on macOS
     runs-on: macos-latest
+<<<<<<< HEAD
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -27,3 +32,15 @@ jobs:
       # AVFoundation readers hang when tests run in parallel.
       - run: cargo test -p wallpaper-media -- --test-threads=1
       - run: cargo check -p wallpaper-host
+=======
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p wallpaper-core -p wallpaper-media -p wallpaper-ipc -p wallpaper-desktop -p wallpaper-renderer -- --test-threads=1
+      - run: cargo check -p wallpaper-host
+      - name: Check the Tauri backend without bundling the host sidecar
+        env:
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]}}'
+        run: cargo check -p wallpaper-ui
+>>>>>>> origin/main

@@ -1,8 +1,8 @@
 //! macOS wallpaper host: shows one still image on every display behind the desktop icons.
 //!
-//! Usage: `wallpaper-host [image-path]`; `LoadVideo` (still images only), `ClearWallpaper`,
-//! `GetPlaybackState` and `Shutdown` also arrive over the Unix control socket. Windows-only features (IPC control, video, editor
-//! transforms, display profiles, performance policies) are not wired up on macOS yet; this host
+//! Usage: `wallpaper-host [image-path]`. `LoadVideo` (still images only), `ClearWallpaper`,
+//! `GetPlaybackState` and `Shutdown` also arrive over the Unix control socket. Video, editor
+//! transforms, display profiles and performance policies are not wired up on macOS yet. The host
 //! creates one window per display, renders with Metal, and rebuilds the windows when displays
 //! change or the machine wakes.
 
