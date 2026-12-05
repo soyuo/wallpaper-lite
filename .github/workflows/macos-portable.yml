@@ -23,3 +23,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test -p wallpaper-core -p wallpaper-media -p wallpaper-renderer -p wallpaper-ipc -p wallpaper-desktop
       - run: cargo check -p wallpaper-host
+      - name: Check the Tauri backend without bundling the host sidecar
+        env:
+          TAURI_CONFIG: '{"bundle":{"externalBin":[]}}'
+        run: cargo check -p wallpaper-ui
