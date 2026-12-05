@@ -1,7 +1,7 @@
 //! Atomic persistence for stable-ID keyed display profiles.
 
 use crate::library::atomic_write_bytes;
-use std::{env, error::Error, fmt, fs, io::Read, path::PathBuf};
+use std::{error::Error, fmt, fs, io::Read, path::PathBuf};
 use wallpaper_display::{
     DISPLAY_PROFILE_SCHEMA_VERSION, DisplayProfile, DisplayProfileSet,
     DisplayProfileValidationError,
@@ -17,12 +17,8 @@ pub struct DisplayProfileStore {
 impl DisplayProfileStore {
     /// Resolve `%APPDATA%\\WallpaperLite\\display-profiles.json` for the current user.
     pub fn for_current_user() -> Result<Self, DisplayProfileStoreError> {
-        let app_data =
-            env::var_os("APPDATA").ok_or(DisplayProfileStoreError::DataDirectoryUnavailable)?;
-        let app_data = PathBuf::from(app_data);
-        if !app_data.is_absolute() {
-            return Err(DisplayProfileStoreError::DataDirectoryUnavailable);
-        }
+        let app_data = crate::platform_dirs::user_data_base()
+            .ok_or(DisplayProfileStoreError::DataDirectoryUnavailable)?;
         Ok(Self::at_path(
             app_data.join("WallpaperLite").join("display-profiles.json"),
         ))
@@ -156,6 +152,7 @@ impl Error for DisplayProfileStoreError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
     use std::sync::atomic::{AtomicU64, Ordering};
     use wallpaper_display::{DisplayId, DisplayPresentationMode};
 
