@@ -2,43 +2,43 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{
     IpcError,
-    protocol::{Command, PIPE_NAME, ResponseResult},
+    protocol::{Command, ResponseResult},
 };
 
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Send one bounded ping request to the wallpaper host.
 pub async fn ping() -> Result<(), IpcError> {
-    ping_at(PIPE_NAME).await
+    ping_at(&crate::protocol::control_endpoint()).await
 }
 
 /// Send one typed command to the wallpaper host.
 pub async fn request(command: Command) -> Result<ResponseResult, IpcError> {
-    request_at(PIPE_NAME, command).await
+    request_at(&crate::protocol::control_endpoint(), command).await
 }
 
 /// Subscribe to coalesced playback-state events from the host.
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 pub async fn subscribe_playback_state() -> Result<PlaybackStateSubscription, IpcError> {
-    subscribe_playback_state_at(crate::protocol::PLAYBACK_EVENTS_PIPE_NAME).await
+    subscribe_playback_state_at(&crate::protocol::events_endpoint()).await
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 pub struct PlaybackStateSubscription {
-    pipe: tokio::net::windows::named_pipe::NamedPipeClient,
+    stream: transport::Stream,
     request_id: u64,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 impl PlaybackStateSubscription {
     /// Wait for the next current-state event. Dropping the subscription closes
-    /// its named-pipe connection and stops delivery.
+    /// its connection and stops delivery.
     pub async fn next(&mut self) -> Result<crate::protocol::PlaybackStateEvent, IpcError> {
         use tokio::time;
 
         use crate::protocol::{IO_TIMEOUT, ResponseResult, decode_response, read_frame};
 
-        let payload = time::timeout(IO_TIMEOUT, read_frame(&mut self.pipe))
+        let payload = time::timeout(IO_TIMEOUT, read_frame(&mut self.stream))
             .await
             .map_err(|_| IpcError::Timeout)??;
         match decode_response(&payload, self.request_id)? {
@@ -48,85 +48,90 @@ impl PlaybackStateSubscription {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 async fn subscribe_playback_state_at(
-    pipe_name: &str,
+    endpoint: &str,
 ) -> Result<PlaybackStateSubscription, IpcError> {
-    use std::time::Duration;
+    use tokio::time;
 
-    use tokio::{
-        net::windows::named_pipe::ClientOptions,
-        time::{self, Instant},
-    };
-    use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY};
+    use crate::protocol::{IO_TIMEOUT, Request, encode_message, write_frame};
 
-    use crate::{
-        error::from_io,
-        protocol::{Command, IO_TIMEOUT, Request, encode_message, write_frame},
-    };
-
-    let deadline = Instant::now() + Duration::from_secs(1);
-    let mut pipe = loop {
-        match ClientOptions::new().open(pipe_name) {
-            Ok(pipe) => break pipe,
-            Err(error)
-                if matches!(
-                    error.raw_os_error(),
-                    Some(code) if code == ERROR_PIPE_BUSY as i32 || code == ERROR_FILE_NOT_FOUND as i32
-                ) && Instant::now() < deadline =>
-            {
-                time::sleep(Duration::from_millis(25)).await;
-            }
-            Err(error) if error.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => {
-                return Err(IpcError::Timeout);
-            }
-            Err(error) => return Err(from_io(error)),
-        }
-    };
+    let mut stream = transport::connect(endpoint, true).await?;
 
     let request_id = NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed);
     let request = encode_message(&Request::new(request_id, Command::SubscribePlaybackState))?;
-    time::timeout(IO_TIMEOUT, write_frame(&mut pipe, &request))
+    time::timeout(IO_TIMEOUT, write_frame(&mut stream, &request))
         .await
         .map_err(|_| IpcError::Timeout)??;
 
-    Ok(PlaybackStateSubscription { pipe, request_id })
+    Ok(PlaybackStateSubscription { stream, request_id })
 }
 
-#[cfg(windows)]
-pub(crate) async fn ping_at(pipe_name: &str) -> Result<(), IpcError> {
-    match request_at(pipe_name, Command::Ping).await? {
+#[cfg(any(windows, unix))]
+pub(crate) async fn ping_at(endpoint: &str) -> Result<(), IpcError> {
+    match request_at(endpoint, Command::Ping).await? {
         ResponseResult::Pong => Ok(()),
         _ => Err(IpcError::MalformedResponse),
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 pub(crate) async fn request_at(
-    pipe_name: &str,
+    endpoint: &str,
     command: Command,
 ) -> Result<ResponseResult, IpcError> {
+    use tokio::time;
+
+    use crate::protocol::{
+        IO_TIMEOUT, Request, decode_response, encode_message, read_frame, write_frame,
+    };
+
+    let mut stream = transport::connect(endpoint, false).await?;
+    let request_id = NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed);
+    let request = encode_message(&Request::new(request_id, command))?;
+
+    time::timeout(IO_TIMEOUT, async {
+        write_frame(&mut stream, &request).await?;
+        let response = read_frame(&mut stream).await.map_err(|error| match error {
+            IpcError::MalformedMessage => IpcError::MalformedResponse,
+            other => other,
+        })?;
+        decode_response(&response, request_id)
+    })
+    .await
+    .map_err(|_| IpcError::Timeout)?
+}
+
+#[cfg(windows)]
+mod transport {
     use std::time::Duration;
 
     use tokio::{
         net::windows::named_pipe::{ClientOptions, NamedPipeClient},
         time::{self, Instant},
     };
-    use windows_sys::Win32::Foundation::ERROR_PIPE_BUSY;
+    use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PIPE_BUSY};
 
-    use crate::{
-        error::from_io,
-        protocol::{IO_TIMEOUT, Request, decode_response, encode_message, read_frame, write_frame},
-    };
+    use crate::{IpcError, error::from_io};
 
-    async fn open_pipe(pipe_name: &str) -> Result<NamedPipeClient, IpcError> {
+    pub(super) type Stream = NamedPipeClient;
+
+    /// Open the pipe, waiting briefly while it is busy. A subscriber also waits
+    /// for the pipe to appear, because the event pipe is recreated per client.
+    pub(super) async fn connect(
+        endpoint: &str,
+        wait_for_creation: bool,
+    ) -> Result<Stream, IpcError> {
         let deadline = Instant::now() + Duration::from_secs(1);
         loop {
-            match ClientOptions::new().open(pipe_name) {
+            match ClientOptions::new().open(endpoint) {
                 Ok(client) => return Ok(client),
                 Err(error)
-                    if error.raw_os_error() == Some(ERROR_PIPE_BUSY as i32)
-                        && Instant::now() < deadline =>
+                    if matches!(
+                        error.raw_os_error(),
+                        Some(code) if code == ERROR_PIPE_BUSY as i32
+                            || (wait_for_creation && code == ERROR_FILE_NOT_FOUND as i32)
+                    ) && Instant::now() < deadline =>
                 {
                     time::sleep(Duration::from_millis(25)).await;
                 }
@@ -137,31 +142,56 @@ pub(crate) async fn request_at(
             }
         }
     }
-
-    let mut pipe = open_pipe(pipe_name).await?;
-    let request_id = NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed);
-    let request = encode_message(&Request::new(request_id, command))?;
-
-    time::timeout(IO_TIMEOUT, async {
-        write_frame(&mut pipe, &request).await?;
-        let response = read_frame(&mut pipe).await.map_err(|error| match error {
-            IpcError::MalformedMessage => IpcError::MalformedResponse,
-            other => other,
-        })?;
-        decode_response(&response, request_id)
-    })
-    .await
-    .map_err(|_| IpcError::Timeout)?
 }
 
-#[cfg(not(windows))]
-pub(crate) async fn ping_at(_pipe_name: &str) -> Result<(), IpcError> {
+#[cfg(unix)]
+mod transport {
+    use std::time::Duration;
+
+    use tokio::{
+        net::UnixStream,
+        time::{self, Instant},
+    };
+
+    use crate::{IpcError, error::from_io};
+
+    pub(super) type Stream = UnixStream;
+
+    /// Connect to the host socket. A subscriber also waits for the socket to
+    /// appear, matching the Windows event pipe that is recreated per client.
+    pub(super) async fn connect(
+        endpoint: &str,
+        wait_for_creation: bool,
+    ) -> Result<Stream, IpcError> {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            match UnixStream::connect(endpoint).await {
+                Ok(stream) => return Ok(stream),
+                Err(error)
+                    if wait_for_creation
+                        && error.kind() == std::io::ErrorKind::NotFound
+                        && Instant::now() < deadline =>
+                {
+                    time::sleep(Duration::from_millis(25)).await;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::ConnectionRefused => {
+                    // A stale socket file with no host behind it.
+                    return Err(IpcError::HostUnavailable);
+                }
+                Err(error) => return Err(from_io(error)),
+            }
+        }
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
+pub(crate) async fn ping_at(_endpoint: &str) -> Result<(), IpcError> {
     Err(IpcError::UnsupportedPlatform)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, unix)))]
 pub(crate) async fn request_at(
-    _pipe_name: &str,
+    _endpoint: &str,
     _command: Command,
 ) -> Result<ResponseResult, IpcError> {
     Err(IpcError::UnsupportedPlatform)
@@ -560,6 +590,143 @@ mod tests {
             assert!(matches!(result, Err(IpcError::Timeout)));
             fake_server.abort();
             let _ = fake_server.await;
+        });
+    }
+}
+
+#[cfg(all(test, unix))]
+mod unix_tests {
+    use std::{future::Future, time::Duration};
+
+    use tokio::{runtime::Builder, time};
+
+    use crate::{
+        IpcError,
+        protocol::{Command, IpcPlaybackState, PlaybackStateEvent, ResponseResult},
+    };
+
+    fn socket_path(label: &str) -> String {
+        std::env::temp_dir()
+            .join(format!("wl-{}-{label}.sock", std::process::id()))
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    fn run_test(future: impl Future<Output = ()>) {
+        Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("create test runtime")
+            .block_on(future);
+    }
+
+    async fn wait_for_host(path: &str) {
+        for _ in 0..120 {
+            if super::ping_at(path).await.is_ok() {
+                return;
+            }
+            time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("host did not answer");
+    }
+
+    #[test]
+    fn ping_then_shutdown_stops_the_server_and_removes_the_socket() {
+        run_test(async {
+            let path = socket_path("shutdown");
+            let server_path = path.clone();
+            let server =
+                tokio::spawn(async move { crate::server::run_on_pipe(&server_path).await });
+
+            wait_for_host(&path).await;
+            let response = super::request_at(&path, Command::Shutdown)
+                .await
+                .expect("shutdown is acknowledged");
+            assert_eq!(response, ResponseResult::ShuttingDown);
+
+            let result = time::timeout(Duration::from_secs(3), server)
+                .await
+                .expect("server stops after shutdown")
+                .expect("server task is not cancelled");
+            assert!(result.is_ok());
+            assert!(!std::path::Path::new(&path).exists());
+            assert!(matches!(
+                super::ping_at(&path).await,
+                Err(IpcError::HostUnavailable)
+            ));
+        });
+    }
+
+    #[test]
+    fn second_host_does_not_replace_a_running_one() {
+        run_test(async {
+            let path = socket_path("duplicate");
+            let server_path = path.clone();
+            let server =
+                tokio::spawn(async move { crate::server::run_on_pipe(&server_path).await });
+            wait_for_host(&path).await;
+
+            let second = crate::server::run_on_pipe(&path).await;
+            assert!(matches!(second, Err(IpcError::Transport(_))));
+            super::ping_at(&path)
+                .await
+                .expect("first host still answers");
+
+            server.abort();
+            let _ = server.await;
+        });
+    }
+
+    #[test]
+    fn stale_socket_file_is_replaced() {
+        run_test(async {
+            let path = socket_path("stale");
+            drop(std::os::unix::net::UnixListener::bind(&path).expect("create stale socket"));
+            let server_path = path.clone();
+            let server =
+                tokio::spawn(async move { crate::server::run_on_pipe(&server_path).await });
+
+            wait_for_host(&path).await;
+
+            server.abort();
+            let _ = server.await;
+        });
+    }
+
+    #[test]
+    fn playback_state_events_reach_a_subscriber() {
+        run_test(async {
+            let path = socket_path("events");
+            let event = |sequence| PlaybackStateEvent {
+                sequence,
+                wallpaper_id: Some(7),
+                state: IpcPlaybackState::Playing,
+                media_time_100ns: 0,
+                duration_100ns: None,
+                frame_rate_numerator: None,
+                frame_rate_denominator: None,
+                audio_available: false,
+                audio_effective_muted: false,
+                speed_percent: 100,
+                fps_limit: 60,
+                loading_video: false,
+                last_error: None,
+            };
+            let (sender, receiver) = tokio::sync::watch::channel(event(1));
+            let server_path = path.clone();
+            let server = tokio::spawn(async move {
+                crate::server::run_on_event_pipe(&server_path, receiver).await
+            });
+
+            let mut subscription = super::subscribe_playback_state_at(&path)
+                .await
+                .expect("subscribe");
+            assert_eq!(subscription.next().await.expect("initial").sequence, 1);
+            sender.send(event(2)).expect("publish");
+            assert_eq!(subscription.next().await.expect("update").sequence, 2);
+
+            server.abort();
+            let _ = server.await;
         });
     }
 }
