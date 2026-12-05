@@ -16,9 +16,13 @@ pub use preview::{EDITOR_PREVIEW_MAX_EDGE, RenderedEditorPreview, render_editor_
 
 #[cfg(target_os = "windows")]
 mod image;
+#[cfg(target_os = "macos")]
+mod metal;
 
 #[cfg(target_os = "windows")]
 pub use image::{D3d11ImagePresenter, set_sharp_upscaling};
+#[cfg(target_os = "macos")]
+pub use metal::MetalImagePresenter;
 
 /// Failure while creating the rendering device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
