@@ -5,6 +5,8 @@ use wallpaper_display::DisplayRect;
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod macos_events;
 #[cfg(target_os = "windows")]
 mod lifecycle;
 #[cfg(target_os = "windows")]
@@ -14,6 +16,8 @@ mod window;
 
 #[cfg(target_os = "macos")]
 pub use macos::MacosWallpaperWindow;
+#[cfg(target_os = "macos")]
+pub use macos_events::{MacosSystemEvent, MacosSystemEventObserver, WindowSnapshot, covers_display};
 #[cfg(target_os = "windows")]
 pub use lifecycle::ShellLifecycleMonitor;
 #[cfg(target_os = "windows")]
