@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg"],
+    "publisher": "soyuo",
+    "shortDescription": "Live wallpaper for macOS",
+    "category": "Utility",
+    "externalBin": ["binaries/wallpaper-host"]
+  }
+}
