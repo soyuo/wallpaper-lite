@@ -7,12 +7,17 @@
 use std::{ptr::NonNull, sync::mpsc};
 
 use block2::RcBlock;
-use objc2::{rc::Retained, runtime::{AnyObject, ProtocolObject}};
-use objc2_app_kit::{
-    NSApplicationDidChangeScreenParametersNotification, NSWorkspace, NSWorkspaceDidWakeNotification,
-    NSWorkspaceWillSleepNotification,
+use objc2::{
+    rc::Retained,
+    runtime::{AnyObject, ProtocolObject},
 };
-use objc2_foundation::{NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol};
+use objc2_app_kit::{
+    NSApplicationDidChangeScreenParametersNotification, NSWorkspace,
+    NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification,
+};
+use objc2_foundation::{
+    NSNotification, NSNotificationCenter, NSNotificationName, NSObjectProtocol,
+};
 use wallpaper_display::DisplayRect;
 
 /// A system change the wallpaper host has to react to.
@@ -50,8 +55,16 @@ impl MacosSystemEventObserver {
                     NSApplicationDidChangeScreenParametersNotification,
                     MacosSystemEvent::ScreensChanged,
                 ),
-                (&workspace_center, NSWorkspaceWillSleepNotification, MacosSystemEvent::WillSleep),
-                (&workspace_center, NSWorkspaceDidWakeNotification, MacosSystemEvent::DidWake),
+                (
+                    &workspace_center,
+                    NSWorkspaceWillSleepNotification,
+                    MacosSystemEvent::WillSleep,
+                ),
+                (
+                    &workspace_center,
+                    NSWorkspaceDidWakeNotification,
+                    MacosSystemEvent::DidWake,
+                ),
             ] {
                 registrations.push((center.clone(), observe(center, name, event, sender.clone())));
             }
@@ -119,7 +132,11 @@ mod tests {
     #[test]
     fn full_size_normal_window_covers_the_display() {
         let display = rect(0, 0, 1920, 1080);
-        let window = WindowSnapshot { layer: 0, bounds: display, is_on_screen: true };
+        let window = WindowSnapshot {
+            layer: 0,
+            bounds: display,
+            is_on_screen: true,
+        };
         assert!(covers_display(&[window], display));
     }
 
@@ -127,7 +144,14 @@ mod tests {
     fn smaller_hidden_or_overlay_windows_do_not_count() {
         let display = rect(0, 0, 1920, 1080);
         let covering = |layer, is_on_screen, bounds| {
-            covers_display(&[WindowSnapshot { layer, bounds, is_on_screen }], display)
+            covers_display(
+                &[WindowSnapshot {
+                    layer,
+                    bounds,
+                    is_on_screen,
+                }],
+                display,
+            )
         };
         assert!(!covering(0, true, rect(0, 25, 1920, 1080)));
         assert!(!covering(0, false, display));

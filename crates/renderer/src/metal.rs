@@ -11,11 +11,11 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_foundation::{NSString, ns_string};
 use objc2_metal::{
-    MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLCreateSystemDefaultDevice,
-    MTLDevice, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat, MTLPrimitiveType, MTLRegion,
-    MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLRenderPipelineDescriptor,
-    MTLRenderPipelineState, MTLSize, MTLStorageMode, MTLStoreAction, MTLTexture,
-    MTLTextureDescriptor, MTLTextureUsage,
+    MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue,
+    MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary, MTLLoadAction, MTLOrigin, MTLPixelFormat,
+    MTLPrimitiveType, MTLRegion, MTLRenderCommandEncoder, MTLRenderPassDescriptor,
+    MTLRenderPipelineDescriptor, MTLRenderPipelineState, MTLSize, MTLStorageMode, MTLStoreAction,
+    MTLTexture, MTLTextureDescriptor, MTLTextureUsage,
 };
 use wallpaper_media::DecodedImage;
 
@@ -57,7 +57,10 @@ pub struct MetalImagePresenter {
     pipeline: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     target: Retained<ProtocolObject<dyn MTLTexture>>,
     output: PlacementDimensions,
-    image: Option<(Retained<ProtocolObject<dyn MTLTexture>>, PlacementDimensions)>,
+    image: Option<(
+        Retained<ProtocolObject<dyn MTLTexture>>,
+        PlacementDimensions,
+    )>,
 }
 
 fn texture(
@@ -96,8 +99,8 @@ impl MetalImagePresenter {
     /// Creates a presenter that renders `width` x `height` output pixels on the system GPU.
     pub fn new(width: u32, height: u32) -> Result<Self, RendererError> {
         let output = PlacementDimensions::new(width, height)?;
-        let device = MTLCreateSystemDefaultDevice()
-            .ok_or(RendererError::DeviceCreation { hresult: 0 })?;
+        let device =
+            MTLCreateSystemDefaultDevice().ok_or(RendererError::DeviceCreation { hresult: 0 })?;
         let queue = device
             .newCommandQueue()
             .ok_or(RendererError::DeviceCreation { hresult: 0 })?;
@@ -238,7 +241,10 @@ fn quad_vertices(placement: &crate::ImagePlacement) -> [Vertex; 6] {
         let py = lerp(top.1, bottom.1, y);
         Vertex {
             position: [px * 2.0 - 1.0, 1.0 - py * 2.0],
-            uv: [lerp(uv.left(), uv.right(), x), lerp(uv.top(), uv.bottom(), y)],
+            uv: [
+                lerp(uv.left(), uv.right(), x),
+                lerp(uv.top(), uv.bottom(), y),
+            ],
         }
     };
     [

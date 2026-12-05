@@ -3,27 +3,67 @@
 use wallpaper_core::error::{AppError, ErrorCode};
 use wallpaper_display::DisplayRect;
 
+#[cfg(target_os = "windows")]
+mod lifecycle;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
 mod macos_events;
 #[cfg(target_os = "windows")]
-mod lifecycle;
-#[cfg(target_os = "windows")]
 mod shell;
 #[cfg(target_os = "windows")]
 mod window;
 
+#[cfg(target_os = "windows")]
+pub use lifecycle::ShellLifecycleMonitor;
 #[cfg(target_os = "macos")]
 pub use macos::MacosWallpaperWindow;
 #[cfg(target_os = "macos")]
-pub use macos_events::{MacosSystemEvent, MacosSystemEventObserver, WindowSnapshot, covers_display};
-#[cfg(target_os = "windows")]
-pub use lifecycle::ShellLifecycleMonitor;
+pub use macos_events::{
+    MacosSystemEvent, MacosSystemEventObserver, WindowSnapshot, covers_display,
+};
 #[cfg(target_os = "windows")]
 pub use shell::discover_desktop_host;
 #[cfg(target_os = "windows")]
 pub use window::AttachedDesktopWindow;
+
+/// Platform-neutral view of a window that sits behind the desktop icons over one display.
+///
+/// `AttachedDesktopWindow` (Windows) and `MacosWallpaperWindow` (macOS) implement it. Creation
+/// and attachment differ per platform and stay on the concrete types.
+pub trait DesktopWallpaperWindow {
+    /// Moves the window over a changed display rectangle. `primary_height` is the height of
+    /// the primary display, which macOS needs to convert to a bottom-left origin.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DesktopError`] when the platform cannot move the window.
+    fn move_to_display(&self, bounds: DisplayRect, primary_height: i32)
+    -> Result<(), DesktopError>;
+}
+
+#[cfg(target_os = "windows")]
+impl DesktopWallpaperWindow for AttachedDesktopWindow {
+    fn move_to_display(
+        &self,
+        bounds: DisplayRect,
+        _primary_height: i32,
+    ) -> Result<(), DesktopError> {
+        self.set_display_bounds(bounds)
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl DesktopWallpaperWindow for MacosWallpaperWindow {
+    fn move_to_display(
+        &self,
+        bounds: DisplayRect,
+        primary_height: i32,
+    ) -> Result<(), DesktopError> {
+        MacosWallpaperWindow::set_display_bounds(self, bounds, primary_height);
+        Ok(())
+    }
+}
 
 /// Failure while preparing the Windows desktop process.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
