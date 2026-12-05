@@ -18,10 +18,11 @@ jobs:
   portable-crates:
     name: Test portable crates on macOS
     runs-on: macos-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test -p wallpaper-core -p wallpaper-media -p wallpaper-renderer -p wallpaper-ipc -p wallpaper-desktop
+      - run: cargo test -p wallpaper-core -p wallpaper-media -p wallpaper-ipc -p wallpaper-desktop -p wallpaper-renderer -- --test-threads=1
       - run: cargo check -p wallpaper-host
       - name: Check the Tauri backend without bundling the host sidecar
         env:

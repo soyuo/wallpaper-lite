@@ -19,6 +19,11 @@ windows = { workspace = true }
 windows-core = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-av-foundation = { version = "0.3.2", features = ["objc2-core-media", "objc2-core-video"] }
 objc2-core-foundation = { version = "0.3.2", features = ["CFURL", "CFString", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3.2", features = ["CGBitmapContext", "CGColorSpace", "CGContext", "CGImage"] }
+objc2-core-media = "0.3.2"
+objc2-core-video = "0.3.2"
+objc2-foundation = "0.3.2"
 objc2-image-io = "0.3.2"

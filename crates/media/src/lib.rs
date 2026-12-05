@@ -15,6 +15,8 @@ mod frame_queue;
 mod gif;
 mod import;
 #[cfg(target_os = "macos")]
+mod avfoundation;
+#[cfg(target_os = "macos")]
 mod imageio;
 mod library;
 mod performance_policy;
@@ -427,6 +429,8 @@ pub struct VideoSource {
     decoder_mode: VideoDecoderMode,
     #[cfg(target_os = "windows")]
     backend: SourceBackend,
+    #[cfg(target_os = "macos")]
+    backend: avfoundation::AvSource,
 }
 
 /// The platform decoder that produces this source's frames.
@@ -483,7 +487,16 @@ impl VideoSource {
                 backend,
             })
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            let (backend, metadata, decoder_mode) = avfoundation::AvSource::open(path.as_ref())?;
+            Ok(Self {
+                metadata,
+                decoder_mode,
+                backend,
+            })
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             let _ = path;
             Err(MediaError::UnsupportedVideoPlatform)
@@ -505,7 +518,11 @@ impl VideoSource {
                 .audio_engine()
                 .is_some_and(|engine| engine.has_audio())
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.has_audio()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             false
         }
@@ -516,7 +533,11 @@ impl VideoSource {
         {
             self.backend.audio_engine()?.time_100ns()
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.audio_time_100ns()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             None
         }
@@ -531,7 +552,11 @@ impl VideoSource {
                 .filter(|engine| engine.has_audio())
                 .map(|engine| engine.volume())
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.audio_volume()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             None
         }
@@ -546,7 +571,11 @@ impl VideoSource {
                 .filter(|engine| engine.has_audio())
                 .map(|engine| engine.is_muted())
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.audio_is_muted()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             None
         }
@@ -571,7 +600,13 @@ impl VideoSource {
                 engine.pause()
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend
+                .configure_audio(volume_percent, muted, speed_percent, playing);
+            Ok(())
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             let _ = (volume_percent, muted, speed_percent, playing);
             Err(MediaError::UnsupportedVideoPlatform)
@@ -587,7 +622,11 @@ impl VideoSource {
                 SourceBackend::Gif(source) => source.read_next(),
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.read_next()
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             Err(MediaError::UnsupportedVideoPlatform)
         }
@@ -605,7 +644,11 @@ impl VideoSource {
                 SourceBackend::Gif(source) => source.seek(position_100ns),
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.backend.seek(position_100ns)
+        }
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         {
             let _ = position_100ns;
             Err(MediaError::UnsupportedVideoPlatform)
