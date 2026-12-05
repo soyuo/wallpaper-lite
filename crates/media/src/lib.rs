@@ -20,6 +20,7 @@ mod avfoundation;
 mod imageio;
 mod library;
 mod performance_policy;
+mod platform_dirs;
 mod playback;
 mod playback_settings;
 #[cfg(target_os = "windows")]

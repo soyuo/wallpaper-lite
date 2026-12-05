@@ -1,7 +1,7 @@
 //! Versioned per-wallpaper playback settings storage.
 
 use crate::library::{LibraryError, atomic_write_bytes};
-use std::{env, error::Error, fmt, fs, io::Read, path::PathBuf};
+use std::{error::Error, fmt, fs, io::Read, path::PathBuf};
 use wallpaper_core::{
     error::{AppError, ErrorCode},
     playback_settings::{PlaybackSettings, PlaybackSettingsValidationError},
@@ -17,12 +17,8 @@ pub struct PlaybackSettingsStore {
 impl PlaybackSettingsStore {
     /// Resolve `%APPDATA%\\WallpaperLite\\playback-settings` for the current user.
     pub fn for_current_user() -> Result<Self, PlaybackSettingsError> {
-        let app_data =
-            env::var_os("APPDATA").ok_or(PlaybackSettingsError::DataDirectoryUnavailable)?;
-        let app_data = PathBuf::from(app_data);
-        if !app_data.is_absolute() {
-            return Err(PlaybackSettingsError::DataDirectoryUnavailable);
-        }
+        let app_data = crate::platform_dirs::user_data_base()
+            .ok_or(PlaybackSettingsError::DataDirectoryUnavailable)?;
         Ok(Self::at_directory(
             app_data.join("WallpaperLite").join("playback-settings"),
         ))
@@ -180,6 +176,7 @@ impl Error for PlaybackSettingsError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::env;
     use std::{
         fs,
         sync::atomic::{AtomicU64, Ordering},

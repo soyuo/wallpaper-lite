@@ -4,5 +4,6 @@
 
 pub mod editor_settings;
 pub mod error;
+pub mod launch_agent;
 pub mod performance_policy;
 pub mod playback_settings;
