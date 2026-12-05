@@ -4331,7 +4331,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -4339,7 +4339,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-desktop"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "block2",
  "objc2",
@@ -4353,7 +4353,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-display"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "objc2-core-graphics",
  "serde",
@@ -4362,7 +4362,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-host"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
@@ -4382,7 +4382,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-ipc"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -4394,7 +4394,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-media"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "objc2",
  "objc2-av-foundation",
@@ -4414,7 +4414,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-renderer"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "objc2",
  "objc2-foundation",
@@ -4428,7 +4428,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-setup"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -4442,7 +4442,7 @@ dependencies = [
 
 [[package]]
 name = "wallpaper-ui"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "base64 0.22.1",
  "rolling-file",
