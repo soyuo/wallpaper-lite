@@ -351,6 +351,29 @@ fn handle_commands(
                 state.state = IpcPlaybackState::Stopped;
                 ResponseResult::PlaybackState(publish(state, state_sender))
             }
+            // The UI sends these right after LoadVideo and aborts before Play when they fail.
+            // Only the speed is applied; loop mode, segment, FPS limit and volume are ignored.
+            Command::ApplyPlaybackSettings { settings, .. } => {
+                if state.wallpaper_id != Some(settings.wallpaper_id()) {
+                    ResponseResult::Error {
+                        code: PlaybackCommandErrorCode::PlaybackSettingsSourceMismatch,
+                    }
+                } else {
+                    let percent = settings.speed_percent();
+                    if let Some(active) = video.as_mut()
+                        && (1..=MAX_SPEED_PERCENT).contains(&percent)
+                    {
+                        active.set_speed(percent);
+                        state.speed_percent = percent;
+                        publish(state, state_sender);
+                    }
+                    ResponseResult::PlaybackSettingsApplied
+                }
+            }
+            // Displays are rebuilt from system events; there is nothing per-target to refresh.
+            Command::RefreshDisplayAssignments => ResponseResult::DisplayAssignmentsRefreshed {
+                failed_targets: Vec::new(),
+            },
             Command::GetPlaybackState => ResponseResult::PlaybackState(state.clone()),
             Command::Shutdown => {
                 request.respond(ResponseResult::ShuttingDown);
